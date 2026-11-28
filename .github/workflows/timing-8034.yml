@@ -1,0 +1,60 @@
+# Fork-only timing of upstream's "Windows app build" job for tangency-labs/solidcraft#23344.
+# Each matrix entry checks out one state and runs that job's steps exactly as ci.yml has them
+# (checkout, toolchain, rust-cache, the two Windows test steps, the two COM steps where the
+# state has them, Build the app). It leaves out only merge-main (pull requests only) and the
+# artifact upload. GitHub's standard windows-2025 runner (4 vCPU) stands in for upstream's
+# blacksmith-8vcpu-windows-2025, so absolute times run longer than upstream's; the differences
+# between states are the point. The first push of a state runs cold and saves its cache; the
+# next push runs warm from it.
+name: Windows CI timing (#8034)
+on:
+  push:
+    branches: [ci-timing-8034]
+permissions:
+  contents: read
+jobs:
+  windows-build:
+    name: ${{ matrix.state }}
+    runs-on: windows-2025
+    timeout-minutes: 135
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - state: A upstream (aa961568e, no handler)
+            key: a-upstream
+            ref: aa961568e283cfa949e1d3fef616ce85d1356a10
+            thumbs: false
+          - state: B first PR (eb28b850b, COM steps on every Windows run)
+            key: b-first-pr
+            ref: eb28b850b882334dbff6e163ce21393c8cb7631e
+            thumbs: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          key: timing-${{ matrix.key }}
+          save-if: true
+      - name: Backend order and probing on Windows
+        run: cargo test -p solidcraft --profile ci --locked -- startup::tests native_crash::tests native_frame::tests
+      - name: Control channel refusals on Windows
+        run: cargo test -p solidcraft-control --profile ci --locked -- server::tests::a_connection_past_the_limit_reads_why
+      - name: File Explorer thumbnails through COM (x64)
+        if: matrix.thumbs
+        run: cargo test -p solidcraft-explorer --profile ci --locked
+      - name: File Explorer thumbnails through COM (x86)
+        if: matrix.thumbs
+        run: |
+          rustup target add i686-pc-windows-msvc
+          cargo test -p solidcraft-explorer --profile ci --locked --target i686-pc-windows-msvc
+      - name: Build the app
+        run: cargo build -p solidcraft --profile ci --locked
+      - name: Disk used by target
+        if: always()
+        shell: pwsh
+        run: |
+          $bytes = (Get-ChildItem target -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+          "target: {0:N2} GB" -f ($bytes / 1GB)
