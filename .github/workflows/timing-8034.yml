@@ -1,4 +1,5 @@
 # Fork-only timing of upstream's "Windows app build" job for tangency-labs/solidcraft#23344.
+# Run 2 (state C): the final PR commit with the path filter, beside the upstream main it merges.
 # Each matrix entry checks out one state and runs that job's steps exactly as ci.yml has them
 # (checkout, toolchain, rust-cache, the two Windows test steps, the two COM steps where the
 # state has them, Build the app). It leaves out only merge-main (pull requests only) and the
@@ -21,13 +22,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - state: A upstream (aa961568e, no handler)
-            key: a-upstream
-            ref: aa961568e283cfa949e1d3fef616ce85d1356a10
+          - state: C0 upstream main (d94d83c28, no handler)
+            key: c0-main
+            ref: d94d83c2897df16607000e81e420b373bfa48ecc
             thumbs: false
-          - state: B first PR (eb28b850b, COM steps on every Windows run)
-            key: b-first-pr
-            ref: eb28b850b882334dbff6e163ce21393c8cb7631e
+          - state: C unrelated change (final PR ae88bd9b4, filter false)
+            key: c-unrelated
+            ref: ae88bd9b4cf45e0ded11ada4c03529d0b7f0db92
+            thumbs: false
+          - state: C explorer change (final PR ae88bd9b4, filter true)
+            key: c-explorer
+            ref: ae88bd9b4cf45e0ded11ada4c03529d0b7f0db92
             thumbs: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
